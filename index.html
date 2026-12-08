@@ -25,7 +25,6 @@
   <!-- HEADER -->
   <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between max-w-xl mx-auto">
     <div class="flex items-center gap-2">
-      <span class="text-2xl">🎲</span>
       <h1 class="font-bold text-lg tracking-tight text-white">GB Events</h1>
     </div>
     <div id="userHeader" class="hidden flex items-center gap-2.5">
@@ -136,7 +135,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, getDocs, collection, addDoc, onSnapshot, query, orderBy, runTransaction, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, getDoc, getDocs, deleteDoc, collection, addDoc, onSnapshot, query, orderBy, runTransaction, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyD2i193FpRBmYOztQKOOdlL45uXHQmyYGA",
@@ -180,7 +179,6 @@
       reader.readAsDataURL(file);
     }
 
-    // Compressione immagine in fase di registrazione
     window.previewPhoto = (event) => {
       const file = event.target.files[0];
       if (!file) return;
@@ -190,7 +188,6 @@
       });
     };
 
-    // Aggiornamento foto profilo in qualsiasi momento dopo il login
     window.updateExistingPhoto = async (event) => {
       const file = event.target.files[0];
       if (!file || !currentUser) return;
@@ -323,6 +320,7 @@
       switchMainTab('sfide');
     };
 
+    // Puntata registrata senza modificare subito i punti né la classifica
     window.placeBet = async (challengeId) => {
       const selectedRadio = document.querySelector(`input[name="opt_${challengeId}"]:checked`);
       const amountInput = document.getElementById(`amount_${challengeId}`);
@@ -332,15 +330,13 @@
 
       if (isNaN(amount) || amount < 1) return alert('Devi puntare almeno 1 punto.');
       if (amount > MAX_BET) return alert(`La puntata massima consentita è ${MAX_BET} punti.`);
-      if (amount > currentUserData.points) return alert('Non hai abbastanza punti disponibili!');
+      if (amount > (currentUserData?.points || 0)) return alert('Non hai abbastanza punti disponibili!');
 
       try {
         await runTransaction(db, async (transaction) => {
-          const userRef = doc(db, 'users', currentUser.uid);
           const challengeRef = doc(db, 'challenges', challengeId);
           const betRef = doc(db, 'challenges', challengeId, 'bets', currentUser.uid);
 
-          const userSnap = await transaction.get(userRef);
           const challengeSnap = await transaction.get(challengeRef);
           const betSnap = await transaction.get(betRef);
 
@@ -350,12 +346,7 @@
           if (betSnap.exists()) {
             throw 'Hai già piazzato la tua puntata su questa sfida!';
           }
-          const currentPts = userSnap.data().points;
-          if (currentPts < amount) {
-            throw 'Punti insufficienti!';
-          }
 
-          transaction.update(userRef, { points: currentPts - amount });
           transaction.set(betRef, {
             optionIndex,
             amount,
@@ -375,11 +366,12 @@
       }
     };
 
+    // Chiusura sfida con esito e aggiornamento punti/classifica solo ora
     window.closeChallenge = async (challengeId) => {
       const winSelect = document.getElementById(`win_${challengeId}`);
       const winningOption = parseInt(winSelect.value, 10);
       if (isNaN(winningOption)) return alert('Scegli l’opzione vincente!');
-      if (!confirm('Confermi il risultato ufficiale? Verranno assegnati i punti doppi ai vincitori.')) return;
+      if (!confirm('Confermi il risultato ufficiale? Verranno aggiornati i punti e la classifica.')) return;
 
       try {
         const challengeRef = doc(db, 'challenges', challengeId);
@@ -391,18 +383,35 @@
         const betsSnap = await getDocs(collection(db, 'challenges', challengeId, 'bets'));
         for (const betDoc of betsSnap.docs) {
           const bet = betDoc.data();
-          if (bet.optionIndex === winningOption) {
-            const winnerRef = doc(db, 'users', betDoc.id);
-            await runTransaction(db, async (tx) => {
-              const uSnap = await tx.get(winnerRef);
-              if (uSnap.exists()) {
-                tx.update(winnerRef, { points: uSnap.data().points + (bet.amount * 2) });
-              }
-            });
-          }
+          const won = bet.optionIndex === winningOption;
+          const delta = won ? bet.amount : -bet.amount;
+          const playerRef = doc(db, 'users', betDoc.id);
+
+          await runTransaction(db, async (tx) => {
+            const uSnap = await tx.get(playerRef);
+            if (uSnap.exists()) {
+              const updatedPoints = Math.max(0, (uSnap.data().points || 0) + delta);
+              tx.update(playerRef, { points: updatedPoints });
+            }
+          });
         }
       } catch (err) {
         alert('Errore chiusura sfida: ' + err.message);
+      }
+    };
+
+    // Annullamento e cancellazione della sfida senza modificare i punti
+    window.cancelChallenge = async (challengeId) => {
+      if (!confirm('Vuoi davvero annullare e cancellare questa sfida? Non verrà assegnato o tolto alcun punto.')) return;
+
+      try {
+        const betsSnap = await getDocs(collection(db, 'challenges', challengeId, 'bets'));
+        for (const betDoc of betsSnap.docs) {
+          await deleteDoc(doc(db, 'challenges', challengeId, 'bets', betDoc.id));
+        }
+        await deleteDoc(doc(db, 'challenges', challengeId));
+      } catch (err) {
+        alert('Errore durante l’annullamento della sfida: ' + err.message);
       }
     };
 
@@ -458,7 +467,7 @@
                       <span class="text-slate-400">→ ${c.options[b.optionIndex]}</span>
                     </div>
                     <span class="font-bold ${won ? 'text-emerald-400' : 'text-rose-400'}">
-                      ${won ? `+${b.amount * 2} pt 🏆` : `-${b.amount} pt`}
+                      ${won ? `+${b.amount} pt` : `-${b.amount} pt`}
                     </span>
                   </div>`;
               });
@@ -496,18 +505,21 @@
                 </div>
               ` : mySecretBetHtml}
 
-              <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs text-slate-400">Hanno puntato (${participants.length}):</span>
-                  <div class="flex -space-x-2">
-                    ${participants.map(p => `<img src="${p.photo || DEFAULT_AVATAR}" title="${p.name}" class="w-6 h-6 rounded-full object-cover ring-2 ring-cardbg" />`).join('')}
-                  </div>
+              <div class="mt-4 pt-3 border-t border-slate-800">
+                <div class="text-xs text-slate-400 mb-2">Hanno puntato (${participants.length}):</div>
+                <div class="flex flex-wrap gap-2">
+                  ${participants.map(p => `
+                    <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 px-2.5 py-1 rounded-full text-xs">
+                      <img src="${p.photo || DEFAULT_AVATAR}" class="w-5 h-5 rounded-full object-cover" />
+                      <span class="text-slate-200 font-medium">${p.name}</span>
+                    </div>
+                  `).join('')}
                 </div>
               </div>
 
               ${c.creatorUid === currentUser.uid ? `
-                <div class="mt-4 pt-3 border-t border-slate-700/80 bg-slate-900/60 p-3 rounded-xl">
-                  <div class="text-xs font-semibold text-amber-400 mb-2">Admin sfida — Chiudi e svela:</div>
+                <div class="mt-4 pt-3 border-t border-slate-700/80 bg-slate-900/60 p-3 rounded-xl space-y-2.5">
+                  <div class="text-xs font-semibold text-amber-400">Gestione sfida:</div>
                   <div class="flex gap-2">
                     <select id="win_${cid}" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
                       <option value="">Esito vincente...</option>
@@ -517,6 +529,9 @@
                       Chiudi
                     </button>
                   </div>
+                  <button onclick="cancelChallenge('${cid}')" class="w-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-semibold py-1.5 rounded-lg text-xs transition">
+                    Annulla sfida (elimina)
+                  </button>
                 </div>
               ` : ''}
             ` : `
