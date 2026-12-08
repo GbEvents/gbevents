@@ -320,7 +320,6 @@
       switchMainTab('sfide');
     };
 
-    // Puntata registrata senza modificare subito i punti né la classifica
     window.placeBet = async (challengeId) => {
       const selectedRadio = document.querySelector(`input[name="opt_${challengeId}"]:checked`);
       const amountInput = document.getElementById(`amount_${challengeId}`);
@@ -366,7 +365,6 @@
       }
     };
 
-    // Chiusura sfida con esito e aggiornamento punti/classifica solo ora
     window.closeChallenge = async (challengeId) => {
       const winSelect = document.getElementById(`win_${challengeId}`);
       const winningOption = parseInt(winSelect.value, 10);
@@ -400,15 +398,17 @@
       }
     };
 
-    // Annullamento e cancellazione della sfida senza modificare i punti
     window.cancelChallenge = async (challengeId) => {
       if (!confirm('Vuoi davvero annullare e cancellare questa sfida? Non verrà assegnato o tolto alcun punto.')) return;
 
       try {
-        const betsSnap = await getDocs(collection(db, 'challenges', challengeId, 'bets'));
-        for (const betDoc of betsSnap.docs) {
-          await deleteDoc(doc(db, 'challenges', challengeId, 'bets', betDoc.id));
-        }
+        try {
+          const betsSnap = await getDocs(collection(db, 'challenges', challengeId, 'bets'));
+          for (const betDoc of betsSnap.docs) {
+            await deleteDoc(doc(db, 'challenges', challengeId, 'bets', betDoc.id)).catch(() => {});
+          }
+        } catch (_) {}
+
         await deleteDoc(doc(db, 'challenges', challengeId));
       } catch (err) {
         alert('Errore durante l’annullamento della sfida: ' + err.message);
