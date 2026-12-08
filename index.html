@@ -82,10 +82,11 @@
     <!-- APP PRINCIPALE -->
     <section id="appSection" class="hidden">
       <!-- NAVIGAZIONE TABS -->
-      <div class="grid grid-cols-3 gap-2 bg-slate-900 p-1.5 rounded-xl border border-slate-800 mb-6">
-        <button onclick="switchMainTab('sfide')" id="navSfide" class="py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">Sfide</button>
-        <button onclick="switchMainTab('nuova')" id="navNuova" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">+ Nuova Sfida</button>
-        <button onclick="switchMainTab('classifica')" id="navClassifica" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Classifica</button>
+      <div class="grid grid-cols-4 gap-1.5 bg-slate-900 p-1.5 rounded-xl border border-slate-800 mb-6">
+        <button onclick="switchMainTab('sfide')" id="navSfide" class="py-2 px-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">Sfide</button>
+        <button onclick="switchMainTab('nuova')" id="navNuova" class="py-2 px-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">+ Nuova</button>
+        <button onclick="switchMainTab('classifica')" id="navClassifica" class="py-2 px-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Classifica</button>
+        <button onclick="switchMainTab('accrediti')" id="navAccrediti" class="py-2 px-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Accrediti</button>
       </div>
 
       <!-- TAB 1: LISTA SFIDE -->
@@ -127,6 +128,11 @@
         </div>
         <div id="leaderboardList" class="space-y-2.5"></div>
       </div>
+
+      <!-- TAB 4: ACCREDITI (SOLO BENA) -->
+      <div id="viewAccrediti" class="hidden bg-cardbg border border-slate-700/70 rounded-2xl p-5">
+        <div id="accreditiContent"></div>
+      </div>
     </section>
 
   </main>
@@ -153,10 +159,15 @@
     const MAX_BET = 5;
     let currentUser = null;
     let currentUserData = null;
+    let allUsers = [];
     let authMode = 'login';
     let compressedPhotoBase64 = "";
 
     const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%2394a3b8' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/%3E%3C/svg%3E";
+
+    function isBena() {
+      return (currentUserData?.name || '').trim().toLowerCase() === 'bena';
+    }
 
     function compressImageFile(file, callback) {
       const reader = new FileReader();
@@ -266,6 +277,7 @@
           document.getElementById('headerName').textContent = currentUserData.name;
           document.getElementById('headerPoints').textContent = currentUserData.points;
           document.getElementById('headerAvatar').src = currentUserData.photo || DEFAULT_AVATAR;
+          renderAccreditiView();
         }
       });
 
@@ -274,11 +286,14 @@
     });
 
     window.switchMainTab = (tab) => {
-      ['sfide', 'nuova', 'classifica'].forEach(t => {
-        document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
-        const btn = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
-        btn.className = `py-2 rounded-lg text-xs font-bold transition ${t === tab ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      const map = { sfide: 'viewSfide', nuova: 'viewNuova', classifica: 'viewClassifica', accrediti: 'viewAccrediti' };
+      Object.entries(map).forEach(([key, viewId]) => {
+        document.getElementById(viewId).classList.toggle('hidden', key !== tab);
+        const btnId = 'nav' + key.charAt(0).toUpperCase() + key.slice(1);
+        const btn = document.getElementById(btnId);
+        btn.className = `py-2 px-1 rounded-lg text-xs font-bold transition ${key === tab ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`;
       });
+      if (tab === 'accrediti') renderAccreditiView();
     };
 
     window.addOptionField = () => {
@@ -320,6 +335,7 @@
       switchMainTab('sfide');
     };
 
+    // Durante la sfida i punti visibili restano quelli pre-puntata
     window.placeBet = async (challengeId) => {
       const selectedRadio = document.querySelector(`input[name="opt_${challengeId}"]:checked`);
       const amountInput = document.getElementById(`amount_${challengeId}`);
@@ -365,6 +381,7 @@
       }
     };
 
+    // Chiusura sfida: aggiorna punti e classifica solo all'esito
     window.closeChallenge = async (challengeId) => {
       const winSelect = document.getElementById(`win_${challengeId}`);
       const winningOption = parseInt(winSelect.value, 10);
@@ -398,8 +415,9 @@
       }
     };
 
+    // Annullamento sfida: cancella sfida e puntate senza far perdere punti a nessuno
     window.cancelChallenge = async (challengeId) => {
-      if (!confirm('Vuoi davvero annullare e cancellare questa sfida? Non verrà assegnato o tolto alcun punto.')) return;
+      if (!confirm('Vuoi davvero annullare e cancellare questa sfida? I punti di tutti resteranno intatti.')) return;
 
       try {
         try {
@@ -549,10 +567,10 @@
     function listenLeaderboard() {
       const q = query(collection(db, 'users'), orderBy('points', 'desc'));
       onSnapshot(q, (snap) => {
+        allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
         const list = document.getElementById('leaderboardList');
         let rank = 1;
-        list.innerHTML = snap.docs.map(d => {
-          const u = d.data();
+        list.innerHTML = allUsers.map(u => {
           const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}°`;
           rank++;
           return `
@@ -565,7 +583,67 @@
               <span class="font-bold text-emerald-400 text-sm">${u.points} pt</span>
             </div>`;
         }).join('');
+
+        renderAccreditiView();
       });
+    }
+
+    window.applyCreditChange = async (mode) => {
+      if (!isBena()) return alert('Solo Bena può modificare i crediti.');
+      const targetUid = document.getElementById('accreditiUserSelect').value;
+      const val = parseInt(document.getElementById('accreditiAmount').value, 10);
+      if (!targetUid || isNaN(val)) return alert('Inserisci un valore valido.');
+
+      const userRef = doc(db, 'users', targetUid);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(userRef);
+        if (!snap.exists()) return;
+        const currentPts = snap.data().points || 0;
+        let nextPts = currentPts;
+        if (mode === 'add') nextPts = Math.max(0, currentPts + val);
+        else if (mode === 'sub') nextPts = Math.max(0, currentPts - val);
+        else if (mode === 'set') nextPts = Math.max(0, val);
+        tx.update(userRef, { points: nextPts });
+      });
+    };
+
+    function renderAccreditiView() {
+      const box = document.getElementById('accreditiContent');
+      if (!box || !currentUserData) return;
+
+      if (!isBena()) {
+        box.innerHTML = `
+          <div class="text-center py-6 space-y-2">
+            <div class="text-sm font-bold text-white">Sezione Accrediti</div>
+            <p class="text-xs text-slate-400">Solo <strong class="text-emerald-400">Bena</strong> può modificare i crediti dei giocatori.</p>
+          </div>`;
+        return;
+      }
+
+      box.innerHTML = `
+        <h2 class="font-bold text-base text-white mb-1">Accrediti (Solo Bena)</h2>
+        <p class="text-xs text-slate-400 mb-4">Modifica i punti di qualsiasi giocatore per aggiustare errori o sistemare i crediti.</p>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Giocatore</label>
+            <select id="accreditiUserSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              ${allUsers.map(u => `<option value="${u.uid}">${u.name} (${u.points} pt)</option>`).join('')}
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Valore punti</label>
+            <input type="number" id="accreditiAmount" min="0" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button onclick="applyCreditChange('add')" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition">+ Aggiungi</button>
+            <button onclick="applyCreditChange('sub')" class="bg-rose-500 hover:bg-rose-400 text-white font-bold py-2.5 rounded-xl text-xs transition">- Togli</button>
+            <button onclick="applyCreditChange('set')" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition">Imposta totale</button>
+          </div>
+        </div>
+      `;
     }
   </script>
 </body>
