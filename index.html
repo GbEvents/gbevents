@@ -28,13 +28,19 @@
       <span class="text-2xl">🎲</span>
       <h1 class="font-bold text-lg tracking-tight text-white">GB Events</h1>
     </div>
-    <div id="userHeader" class="hidden flex items-center gap-3">
+    <div id="userHeader" class="hidden flex items-center gap-2.5">
       <div class="text-right">
         <div id="headerName" class="text-xs font-semibold text-slate-300"></div>
         <div class="text-sm font-bold text-emerald-400"><span id="headerPoints">0</span> pt</div>
       </div>
-      <img id="headerAvatar" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-emerald-500/50 bg-slate-700" />
-      <button onclick="logoutUser()" title="Esci" class="text-xs text-slate-400 hover:text-rose-400 ml-1">Esci</button>
+      <label title="Cambia foto profilo" class="cursor-pointer group relative">
+        <img id="headerAvatar" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-emerald-500/50 bg-slate-700 group-hover:opacity-80 transition" />
+        <input type="file" id="updatePhotoInput" accept="image/*" onchange="updateExistingPhoto(event)" class="hidden" />
+      </label>
+      <button onclick="document.getElementById('updatePhotoInput').click()" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1 rounded-lg border border-slate-700 transition">
+        Foto
+      </button>
+      <button onclick="logoutUser()" title="Esci" class="text-xs text-slate-400 hover:text-rose-400 ml-0.5">Esci</button>
     </div>
   </header>
 
@@ -51,7 +57,7 @@
         <div id="photoPickerBox" class="hidden flex flex-col items-center gap-2 pb-2">
           <label class="cursor-pointer group relative">
             <img id="avatarPreview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%2394a3b8' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/%3E%3C/svg%3E" class="w-20 h-20 rounded-full object-cover border-2 border-dashed border-emerald-500 p-0.5 bg-slate-800" />
-            <span class="block text-center text-xs text-emerald-400 mt-1 font-medium">Scegli foto profilo</span>
+            <span class="block text-center text-xs text-emerald-400 mt-1 font-medium">Foto profilo (opzionale ora)</span>
             <input type="file" id="photoInput" accept="image/*" onchange="previewPhoto(event)" class="hidden" />
           </label>
         </div>
@@ -118,7 +124,7 @@
       <div id="viewClassifica" class="hidden bg-cardbg border border-slate-700/70 rounded-2xl p-5">
         <div class="flex items-center justify-between mb-4">
           <h2 class="font-bold text-base text-white">Classifica Punti</h2>
-          <span class="text-xs text-slate-400">Budget iniziale: 20 pt</span>
+          <span class="text-xs text-slate-400">Max puntata: 5 pt</span>
         </div>
         <div id="leaderboardList" class="space-y-2.5"></div>
       </div>
@@ -145,6 +151,7 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
 
+    const MAX_BET = 5;
     let currentUser = null;
     let currentUserData = null;
     let authMode = 'login';
@@ -152,10 +159,7 @@
 
     const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%2394a3b8' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/%3E%3C/svg%3E";
 
-    // Compressione immagine profilo lato client (120x120px)
-    window.previewPhoto = (event) => {
-      const file = event.target.files[0];
-      if (!file) return;
+    function compressImageFile(file, callback) {
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
@@ -169,12 +173,34 @@
           const sx = (img.width - minSide) / 2;
           const sy = (img.height - minSide) / 2;
           ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-          compressedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
-          document.getElementById('avatarPreview').src = compressedPhotoBase64;
+          callback(canvas.toDataURL('image/jpeg', 0.72));
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
+    }
+
+    // Compressione immagine in fase di registrazione
+    window.previewPhoto = (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      compressImageFile(file, (base64) => {
+        compressedPhotoBase64 = base64;
+        document.getElementById('avatarPreview').src = base64;
+      });
+    };
+
+    // Aggiornamento foto profilo in qualsiasi momento dopo il login
+    window.updateExistingPhoto = async (event) => {
+      const file = event.target.files[0];
+      if (!file || !currentUser) return;
+      compressImageFile(file, async (base64) => {
+        try {
+          await updateDoc(doc(db, 'users', currentUser.uid), { photo: base64 });
+        } catch (err) {
+          alert('Errore aggiornamento foto: ' + err.message);
+        }
+      });
     };
 
     window.switchAuthTab = (mode) => {
@@ -305,6 +331,7 @@
       const amount = parseInt(amountInput.value, 10);
 
       if (isNaN(amount) || amount < 1) return alert('Devi puntare almeno 1 punto.');
+      if (amount > MAX_BET) return alert(`La puntata massima consentita è ${MAX_BET} punti.`);
       if (amount > currentUserData.points) return alert('Non hai abbastanza punti disponibili!');
 
       try {
@@ -388,6 +415,8 @@
           return;
         }
 
+        const effectiveMax = Math.min(MAX_BET, Math.max(1, currentUserData?.points || MAX_BET));
+
         let html = '';
         for (const docSnap of snapshot.docs) {
           const c = docSnap.data();
@@ -459,10 +488,10 @@
                     </label>
                   `).join('')}
                 </div>
-                <div class="flex gap-2">
-                  <input type="number" id="amount_${cid}" min="1" max="${currentUserData?.points || 20}" value="1" class="w-24 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-bold text-emerald-400 focus:outline-none focus:border-emerald-500" />
+                <div class="flex gap-2 items-center">
+                  <input type="number" id="amount_${cid}" min="1" max="${effectiveMax}" value="1" class="w-24 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-bold text-emerald-400 focus:outline-none focus:border-emerald-500" />
                   <button onclick="placeBet('${cid}')" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl text-sm transition">
-                    Punta (raddoppi se vinci)
+                    Punta (max ${MAX_BET} pt)
                   </button>
                 </div>
               ` : mySecretBetHtml}
