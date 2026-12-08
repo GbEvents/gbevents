@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GB Events — Scommesse</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: '#10b981',
+            darkbg: '#0f172a',
+            cardbg: '#1e293b'
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-darkbg text-slate-100 min-h-screen font-sans pb-20">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between max-w-xl mx-auto">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">🎲</span>
+      <h1 class="font-bold text-lg tracking-tight text-white">GB Events</h1>
+    </div>
+    <div id="userHeader" class="hidden flex items-center gap-3">
+      <div class="text-right">
+        <div id="headerName" class="text-xs font-semibold text-slate-300"></div>
+        <div class="text-sm font-bold text-emerald-400"><span id="headerPoints">0</span> pt</div>
+      </div>
+      <img id="headerAvatar" src="" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-emerald-500/50 bg-slate-700" />
+      <button onclick="logoutUser()" title="Esci" class="text-xs text-slate-400 hover:text-rose-400 ml-1">Esci</button>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 pt-5">
+
+    <!-- SCHERMATA LOGIN / REGISTRAZIONE -->
+    <section id="authSection" class="hidden bg-cardbg border border-slate-700/70 rounded-2xl p-6 shadow-xl mt-6">
+      <div class="flex gap-2 mb-6 bg-slate-900 p-1 rounded-xl">
+        <button id="tabLogin" onclick="switchAuthTab('login')" class="flex-1 py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950 transition">Accedi</button>
+        <button id="tabRegister" onclick="switchAuthTab('register')" class="flex-1 py-2 rounded-lg text-sm font-semibold text-slate-400 hover:text-white transition">Nuovo Giocatore</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuth(event)" class="space-y-4">
+        <div id="photoPickerBox" class="hidden flex flex-col items-center gap-2 pb-2">
+          <label class="cursor-pointer group relative">
+            <img id="avatarPreview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%2394a3b8' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/%3E%3C/svg%3E" class="w-20 h-20 rounded-full object-cover border-2 border-dashed border-emerald-500 p-0.5 bg-slate-800" />
+            <span class="block text-center text-xs text-emerald-400 mt-1 font-medium">Scegli foto profilo</span>
+            <input type="file" id="photoInput" accept="image/*" onchange="previewPhoto(event)" class="hidden" />
+          </label>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Nome Giocatore</label>
+          <input type="text" id="authName" required placeholder="Es. Marco" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Password (minimo 6 caratteri)</label>
+          <input type="password" id="authPassword" required minlength="6" placeholder="••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <p id="authError" class="text-xs text-rose-400 hidden"></p>
+
+        <button type="submit" id="authSubmitBtn" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-emerald-500/20">
+          Entra nel gruppo
+        </button>
+      </form>
+    </section>
+
+    <!-- APP PRINCIPALE -->
+    <section id="appSection" class="hidden">
+      <!-- NAVIGAZIONE TABS -->
+      <div class="grid grid-cols-3 gap-2 bg-slate-900 p-1.5 rounded-xl border border-slate-800 mb-6">
+        <button onclick="switchMainTab('sfide')" id="navSfide" class="py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">Sfide</button>
+        <button onclick="switchMainTab('nuova')" id="navNuova" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">+ Nuova Sfida</button>
+        <button onclick="switchMainTab('classifica')" id="navClassifica" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Classifica</button>
+      </div>
+
+      <!-- TAB 1: LISTA SFIDE -->
+      <div id="viewSfide" class="space-y-4">
+        <div id="challengesList" class="space-y-4">
+          <p class="text-center text-slate-500 text-sm py-8">Caricamento sfide...</p>
+        </div>
+      </div>
+
+      <!-- TAB 2: CREA SFIDA -->
+      <div id="viewNuova" class="hidden bg-cardbg border border-slate-700/70 rounded-2xl p-5">
+        <h2 class="font-bold text-base mb-4 text-white">Lancia una nuova scommessa</h2>
+        <form onsubmit="createChallenge(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Domanda / Evento</label>
+            <input type="text" id="challengeTitle" required placeholder="Es. Big fa i 10 km sotto l'ora?" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Opzioni possibili (si escludono a vicenda)</label>
+            <div id="optionsContainer" class="space-y-2">
+              <input type="text" required placeholder="Opzione 1 (es. Sì, ce la fa)" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+              <input type="text" required placeholder="Opzione 2 (es. No, non ce la fa)" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+            </div>
+            <button type="button" onclick="addOptionField()" class="mt-2 text-xs text-emerald-400 hover:underline font-medium">+ Aggiungi un'altra opzione</button>
+          </div>
+
+          <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl text-sm transition">
+            Pubblica Sfida
+          </button>
+        </form>
+      </div>
+
+      <!-- TAB 3: CLASSIFICA -->
+      <div id="viewClassifica" class="hidden bg-cardbg border border-slate-700/70 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-bold text-base text-white">Classifica Punti</h2>
+          <span class="text-xs text-slate-400">Budget iniziale: 20 pt</span>
+        </div>
+        <div id="leaderboardList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FIREBASE SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, getDocs, collection, addDoc, onSnapshot, query, orderBy, runTransaction, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD2i193FpRBmYOztQKOOdlL45uXHQmyYGA",
+      authDomain: "gb-events-5864a.firebaseapp.com",
+      projectId: "gb-events-5864a",
+      storageBucket: "gb-events-5864a.firebasestorage.app",
+      messagingSenderId: "457642245502",
+      appId: "1:457642245502:web:434e8a2b55ea4a1d93c72f"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentUserData = null;
+    let authMode = 'login';
+    let compressedPhotoBase64 = "";
+
+    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%2394a3b8' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/%3E%3C/svg%3E";
+
+    // Compressione immagine profilo lato client (120x120px)
+    window.previewPhoto = (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 120;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          compressedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
+          document.getElementById('avatarPreview').src = compressedPhotoBase64;
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.switchAuthTab = (mode) => {
+      authMode = mode;
+      document.getElementById('authError').classList.add('hidden');
+      const isReg = mode === 'register';
+      document.getElementById('photoPickerBox').classList.toggle('hidden', !isReg);
+      document.getElementById('tabLogin').className = `flex-1 py-2 rounded-lg text-sm font-semibold transition ${!isReg ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      document.getElementById('tabRegister').className = `flex-1 py-2 rounded-lg text-sm font-semibold transition ${isReg ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      document.getElementById('authSubmitBtn').textContent = isReg ? 'Crea account (20 pt inclusi)' : 'Entra nel gruppo';
+    };
+
+    function nameToEmail(name) {
+      const clean = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      return `${clean || 'user'}@gbevents.app`;
+    }
+
+    window.handleAuth = async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('authName').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const errEl = document.getElementById('authError');
+      errEl.classList.add('hidden');
+
+      try {
+        const fakeEmail = nameToEmail(name);
+        if (authMode === 'register') {
+          const cred = await createUserWithEmailAndPassword(auth, fakeEmail, password);
+          await setDoc(doc(db, 'users', cred.user.uid), {
+            name: name,
+            photo: compressedPhotoBase64 || DEFAULT_AVATAR,
+            points: 20,
+            createdAt: serverTimestamp()
+          });
+        } else {
+          await signInWithEmailAndPassword(auth, fakeEmail, password);
+        }
+      } catch (err) {
+        errEl.textContent = err.code === 'auth/email-already-in-use'
+          ? 'Questo nome è già registrato. Usa "Accedi" o scegline un altro.'
+          : err.code === 'auth/invalid-credential'
+          ? 'Nome o password errati.'
+          : 'Errore: ' + err.message;
+        errEl.classList.remove('hidden');
+      }
+    };
+
+    window.logoutUser = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        document.getElementById('authSection').classList.remove('hidden');
+        document.getElementById('appSection').classList.add('hidden');
+        document.getElementById('userHeader').classList.add('hidden');
+        return;
+      }
+
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('userHeader').classList.remove('hidden');
+
+      onSnapshot(doc(db, 'users', user.uid), (snap) => {
+        if (snap.exists()) {
+          currentUserData = snap.data();
+          document.getElementById('headerName').textContent = currentUserData.name;
+          document.getElementById('headerPoints').textContent = currentUserData.points;
+          document.getElementById('headerAvatar').src = currentUserData.photo || DEFAULT_AVATAR;
+        }
+      });
+
+      listenChallenges();
+      listenLeaderboard();
+    });
+
+    window.switchMainTab = (tab) => {
+      ['sfide', 'nuova', 'classifica'].forEach(t => {
+        document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = `py-2 rounded-lg text-xs font-bold transition ${t === tab ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      });
+    };
+
+    window.addOptionField = () => {
+      const container = document.getElementById('optionsContainer');
+      const idx = container.children.length + 1;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.required = true;
+      input.placeholder = `Opzione ${idx}`;
+      input.className = 'option-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500';
+      container.appendChild(input);
+    };
+
+    window.createChallenge = async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('challengeTitle').value.trim();
+      const options = Array.from(document.querySelectorAll('.option-input'))
+        .map(i => i.value.trim())
+        .filter(Boolean);
+
+      if (options.length < 2) return alert('Inserisci almeno 2 opzioni.');
+
+      await addDoc(collection(db, 'challenges'), {
+        title,
+        options,
+        status: 'open',
+        winningOption: null,
+        creatorUid: currentUser.uid,
+        creatorName: currentUserData.name,
+        participants: {},
+        createdAt: serverTimestamp()
+      });
+
+      e.target.reset();
+      document.getElementById('optionsContainer').innerHTML = `
+        <input type="text" required placeholder="Opzione 1 (es. Sì, ce la fa)" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <input type="text" required placeholder="Opzione 2 (es. No, non ce la fa)" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+      `;
+      switchMainTab('sfide');
+    };
+
+    window.placeBet = async (challengeId) => {
+      const selectedRadio = document.querySelector(`input[name="opt_${challengeId}"]:checked`);
+      const amountInput = document.getElementById(`amount_${challengeId}`);
+      if (!selectedRadio) return alert('Seleziona una delle opzioni!');
+      const optionIndex = parseInt(selectedRadio.value, 10);
+      const amount = parseInt(amountInput.value, 10);
+
+      if (isNaN(amount) || amount < 1) return alert('Devi puntare almeno 1 punto.');
+      if (amount > currentUserData.points) return alert('Non hai abbastanza punti disponibili!');
+
+      try {
+        await runTransaction(db, async (transaction) => {
+          const userRef = doc(db, 'users', currentUser.uid);
+          const challengeRef = doc(db, 'challenges', challengeId);
+          const betRef = doc(db, 'challenges', challengeId, 'bets', currentUser.uid);
+
+          const userSnap = await transaction.get(userRef);
+          const challengeSnap = await transaction.get(challengeRef);
+          const betSnap = await transaction.get(betRef);
+
+          if (!challengeSnap.exists() || challengeSnap.data().status !== 'open') {
+            throw 'La sfida è già chiusa!';
+          }
+          if (betSnap.exists()) {
+            throw 'Hai già piazzato la tua puntata su questa sfida!';
+          }
+          const currentPts = userSnap.data().points;
+          if (currentPts < amount) {
+            throw 'Punti insufficienti!';
+          }
+
+          transaction.update(userRef, { points: currentPts - amount });
+          transaction.set(betRef, {
+            optionIndex,
+            amount,
+            userName: currentUserData.name,
+            userPhoto: currentUserData.photo || DEFAULT_AVATAR,
+            createdAt: serverTimestamp()
+          });
+          transaction.update(challengeRef, {
+            [`participants.${currentUser.uid}`]: {
+              name: currentUserData.name,
+              photo: currentUserData.photo || DEFAULT_AVATAR
+            }
+          });
+        });
+      } catch (err) {
+        alert(typeof err === 'string' ? err : 'Errore durante la puntata: ' + err.message);
+      }
+    };
+
+    window.closeChallenge = async (challengeId) => {
+      const winSelect = document.getElementById(`win_${challengeId}`);
+      const winningOption = parseInt(winSelect.value, 10);
+      if (isNaN(winningOption)) return alert('Scegli l’opzione vincente!');
+      if (!confirm('Confermi il risultato ufficiale? Verranno assegnati i punti doppi ai vincitori.')) return;
+
+      try {
+        const challengeRef = doc(db, 'challenges', challengeId);
+        await updateDoc(challengeRef, {
+          status: 'closed',
+          winningOption
+        });
+
+        const betsSnap = await getDocs(collection(db, 'challenges', challengeId, 'bets'));
+        for (const betDoc of betsSnap.docs) {
+          const bet = betDoc.data();
+          if (bet.optionIndex === winningOption) {
+            const winnerRef = doc(db, 'users', betDoc.id);
+            await runTransaction(db, async (tx) => {
+              const uSnap = await tx.get(winnerRef);
+              if (uSnap.exists()) {
+                tx.update(winnerRef, { points: uSnap.data().points + (bet.amount * 2) });
+              }
+            });
+          }
+        }
+      } catch (err) {
+        alert('Errore chiusura sfida: ' + err.message);
+      }
+    };
+
+    function listenChallenges() {
+      const q = query(collection(db, 'challenges'), orderBy('createdAt', 'desc'));
+      onSnapshot(q, async (snapshot) => {
+        const container = document.getElementById('challengesList');
+        if (snapshot.empty) {
+          container.innerHTML = `<p class="text-center text-slate-500 text-sm py-8">Nessuna sfida attiva. Creane una tu!</p>`;
+          return;
+        }
+
+        let html = '';
+        for (const docSnap of snapshot.docs) {
+          const c = docSnap.data();
+          const cid = docSnap.id;
+          const isOpen = c.status === 'open';
+          const participants = Object.values(c.participants || {});
+          const iAlreadyBet = Boolean(c.participants && c.participants[currentUser.uid]);
+
+          let mySecretBetHtml = '';
+          let revealedBetsHtml = '';
+
+          if (isOpen && iAlreadyBet) {
+            const myBetSnap = await getDoc(doc(db, 'challenges', cid, 'bets', currentUser.uid));
+            if (myBetSnap.exists()) {
+              const b = myBetSnap.data();
+              mySecretBetHtml = `
+                <div class="bg-slate-900/90 border border-emerald-500/30 rounded-xl p-3 text-xs text-slate-300 flex items-center justify-between">
+                  <span>🔒 La tua puntata segreta: <strong class="text-white">${c.options[b.optionIndex]}</strong></span>
+                  <span class="font-bold text-emerald-400">${b.amount} pt</span>
+                </div>`;
+            }
+          }
+
+          if (!isOpen) {
+            const allBetsSnap = await getDocs(collection(db, 'challenges', cid, 'bets'));
+            if (allBetsSnap.empty) {
+              revealedBetsHtml = `<p class="text-xs text-slate-500 italic">Nessuna puntata effettuata.</p>`;
+            } else {
+              revealedBetsHtml = `<div class="space-y-2 mt-3 pt-3 border-t border-slate-700/70">
+                <div class="text-xs font-semibold text-slate-400 mb-1">Puntate svelate:</div>`;
+              allBetsSnap.forEach(bDoc => {
+                const b = bDoc.data();
+                const won = b.optionIndex === c.winningOption;
+                revealedBetsHtml += `
+                  <div class="flex items-center justify-between bg-slate-900/80 px-3 py-2 rounded-xl text-xs">
+                    <div class="flex items-center gap-2">
+                      <img src="${b.userPhoto || DEFAULT_AVATAR}" class="w-6 h-6 rounded-full object-cover" />
+                      <span class="font-semibold text-white">${b.userName}</span>
+                      <span class="text-slate-400">→ ${c.options[b.optionIndex]}</span>
+                    </div>
+                    <span class="font-bold ${won ? 'text-emerald-400' : 'text-rose-400'}">
+                      ${won ? `+${b.amount * 2} pt 🏆` : `-${b.amount} pt`}
+                    </span>
+                  </div>`;
+              });
+              revealedBetsHtml += `</div>`;
+            }
+          }
+
+          html += `
+          <div class="bg-cardbg border ${isOpen ? 'border-slate-700/80' : 'border-slate-800 opacity-90'} rounded-2xl p-5 shadow-md">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full ${isOpen ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-700 text-slate-300'}">
+                  ${isOpen ? '● Aperta' : '✓ Conclusa'}
+                </span>
+                <span class="text-xs text-slate-500 ml-2">di ${c.creatorName}</span>
+                <h3 class="font-bold text-base text-white mt-1.5">${c.title}</h3>
+              </div>
+            </div>
+
+            ${isOpen ? `
+              ${!iAlreadyBet ? `
+                <div class="space-y-2 mb-3">
+                  ${c.options.map((opt, idx) => `
+                    <label class="flex items-center gap-2.5 bg-slate-900 hover:bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2.5 cursor-pointer text-sm">
+                      <input type="radio" name="opt_${cid}" value="${idx}" class="accent-emerald-500" />
+                      <span>${opt}</span>
+                    </label>
+                  `).join('')}
+                </div>
+                <div class="flex gap-2">
+                  <input type="number" id="amount_${cid}" min="1" max="${currentUserData?.points || 20}" value="1" class="w-24 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-bold text-emerald-400 focus:outline-none focus:border-emerald-500" />
+                  <button onclick="placeBet('${cid}')" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 rounded-xl text-sm transition">
+                    Punta (raddoppi se vinci)
+                  </button>
+                </div>
+              ` : mySecretBetHtml}
+
+              <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs text-slate-400">Hanno puntato (${participants.length}):</span>
+                  <div class="flex -space-x-2">
+                    ${participants.map(p => `<img src="${p.photo || DEFAULT_AVATAR}" title="${p.name}" class="w-6 h-6 rounded-full object-cover ring-2 ring-cardbg" />`).join('')}
+                  </div>
+                </div>
+              </div>
+
+              ${c.creatorUid === currentUser.uid ? `
+                <div class="mt-4 pt-3 border-t border-slate-700/80 bg-slate-900/60 p-3 rounded-xl">
+                  <div class="text-xs font-semibold text-amber-400 mb-2">Admin sfida — Chiudi e svela:</div>
+                  <div class="flex gap-2">
+                    <select id="win_${cid}" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+                      <option value="">Esito vincente...</option>
+                      ${c.options.map((opt, idx) => `<option value="${idx}">${opt}</option>`).join('')}
+                    </select>
+                    <button onclick="closeChallenge('${cid}')" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs">
+                      Chiudi
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
+            ` : `
+              <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2 text-xs text-emerald-300">
+                Esito ufficiale: <strong>${c.options[c.winningOption]}</strong>
+              </div>
+              ${revealedBetsHtml}
+            `}
+          </div>`;
+        }
+        container.innerHTML = html;
+      });
+    }
+
+    function listenLeaderboard() {
+      const q = query(collection(db, 'users'), orderBy('points', 'desc'));
+      onSnapshot(q, (snap) => {
+        const list = document.getElementById('leaderboardList');
+        let rank = 1;
+        list.innerHTML = snap.docs.map(d => {
+          const u = d.data();
+          const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}°`;
+          rank++;
+          return `
+            <div class="flex items-center justify-between bg-slate-900/90 border border-slate-800 px-3.5 py-2.5 rounded-xl">
+              <div class="flex items-center gap-3">
+                <span class="w-6 text-center font-bold text-sm">${medal}</span>
+                <img src="${u.photo || DEFAULT_AVATAR}" class="w-9 h-9 rounded-full object-cover border border-slate-700" />
+                <span class="font-semibold text-sm text-white">${u.name}</span>
+              </div>
+              <span class="font-bold text-emerald-400 text-sm">${u.points} pt</span>
+            </div>`;
+        }).join('');
+      });
+    }
+  </script>
+</body>
+</html>
